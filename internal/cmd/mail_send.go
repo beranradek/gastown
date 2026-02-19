@@ -85,6 +85,11 @@ func runMailSend(cmd *cobra.Command, args []string) error {
 	// Set wisp flag (ephemeral message) - default true, --permanent overrides
 	msg.Wisp = mailWisp && !mailPermanent
 
+	// Set delivery mode
+	if mailInterrupt {
+		msg.Delivery = mail.DeliveryInterrupt
+	}
+
 	// Set CC recipients
 	msg.CC = mailCC
 

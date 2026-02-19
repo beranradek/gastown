@@ -16,15 +16,18 @@ var (
 	mailType          string
 	mailReplyTo       string
 	mailNotify        bool
+	mailInterrupt     bool
 	mailSendSelf      bool
 	mailCC            []string // CC recipients
 	mailInboxJSON     bool
 	mailReadJSON      bool
 	mailInboxUnread   bool
 	mailInboxIdentity string
+	mailInboxFrom     string
 	mailCheckInject   bool
 	mailCheckJSON     bool
 	mailCheckIdentity string
+	mailCheckFrom     string
 	mailThreadJSON    bool
 	mailReplySubject  string
 	mailReplyMessage  string
@@ -125,7 +128,8 @@ Examples:
   gt mail send mayor/ -s "Re: Status" -m "Done" --reply-to msg-abc123
   gt mail send --self -s "Handoff" -m "Context for next session"
   gt mail send greenplace/Toast -s "Update" -m "Progress report" --cc overseer
-  gt mail send list:oncall -s "Alert" -m "System down"`,
+  gt mail send list:oncall -s "Alert" -m "System down"
+  gt mail send greenplace/Toast -s "New directive" -m "Switch to bug fix" --interrupt`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: runMailSend,
 }
@@ -137,12 +141,14 @@ var mailInboxCmd = &cobra.Command{
 
 If no address is specified, shows the current context's inbox.
 Use --identity for polecats to explicitly specify their identity.
+Use --from to filter messages from a specific sender.
 
 Examples:
-  gt mail inbox                       # Current context (auto-detected)
-  gt mail inbox mayor/                # Mayor's inbox
-  gt mail inbox greenplace/Toast         # Polecat's inbox
-  gt mail inbox --identity greenplace/Toast  # Explicit polecat identity`,
+  gt mail inbox                              # Current context (auto-detected)
+  gt mail inbox mayor/                       # Mayor's inbox
+  gt mail inbox greenplace/Toast             # Polecat's inbox
+  gt mail inbox --identity greenplace/Toast  # Explicit polecat identity
+  gt mail inbox --from mayor/               # Only messages from the lead`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: runMailInbox,
 }
@@ -240,11 +246,17 @@ Exit codes (--inject mode):
   Output: system-reminder if mail exists, silent if no mail
 
 Use --identity for polecats to explicitly specify their identity.
+Use --from to filter messages from a specific sender (e.g., mayor/).
+
+In --inject mode, messages from the filtered sender include their full body
+in the system-reminder so the worker can act on them immediately without
+needing to run 'gt mail read'.
 
 Examples:
-  gt mail check                           # Simple check (auto-detect identity)
-  gt mail check --inject                  # For hooks
-  gt mail check --identity greenplace/Toast  # Explicit polecat identity`,
+  gt mail check                                    # Simple check (auto-detect identity)
+  gt mail check --inject                           # For hooks (all unread)
+  gt mail check --inject --from mayor/             # Only inject messages from the lead
+  gt mail check --identity greenplace/Toast        # Explicit polecat identity`,
 	RunE: runMailCheck,
 }
 
@@ -423,6 +435,7 @@ func init() {
 	mailSendCmd.Flags().StringVar(&mailType, "type", "notification", "Message type (task, scavenge, notification, reply)")
 	mailSendCmd.Flags().StringVar(&mailReplyTo, "reply-to", "", "Message ID this is replying to")
 	mailSendCmd.Flags().BoolVarP(&mailNotify, "notify", "n", false, "Send tmux notification to recipient")
+	mailSendCmd.Flags().BoolVar(&mailInterrupt, "interrupt", false, "Inject full message into recipient's session immediately (DeliveryInterrupt)")
 	mailSendCmd.Flags().BoolVar(&mailPinned, "pinned", false, "Pin message (for handoff context that persists)")
 	mailSendCmd.Flags().BoolVar(&mailWisp, "wisp", true, "Send as wisp (ephemeral, default)")
 	mailSendCmd.Flags().BoolVar(&mailPermanent, "permanent", false, "Send as permanent (not ephemeral, synced to remote)")
@@ -435,6 +448,7 @@ func init() {
 	mailInboxCmd.Flags().BoolVarP(&mailInboxUnread, "unread", "u", false, "Show only unread messages")
 	mailInboxCmd.Flags().StringVar(&mailInboxIdentity, "identity", "", "Explicit identity for inbox (e.g., greenplace/Toast)")
 	mailInboxCmd.Flags().StringVar(&mailInboxIdentity, "address", "", "Alias for --identity")
+	mailInboxCmd.Flags().StringVar(&mailInboxFrom, "from", "", "Filter messages from this sender (substring match)")
 
 	// Read flags
 	mailReadCmd.Flags().BoolVar(&mailReadJSON, "json", false, "Output as JSON")
@@ -444,6 +458,7 @@ func init() {
 	mailCheckCmd.Flags().BoolVar(&mailCheckJSON, "json", false, "Output as JSON")
 	mailCheckCmd.Flags().StringVar(&mailCheckIdentity, "identity", "", "Explicit identity for inbox (e.g., greenplace/Toast)")
 	mailCheckCmd.Flags().StringVar(&mailCheckIdentity, "address", "", "Alias for --identity")
+	mailCheckCmd.Flags().StringVar(&mailCheckFrom, "from", "", "Only show messages from this sender (substring match)")
 
 	// Thread flags
 	mailThreadCmd.Flags().BoolVar(&mailThreadJSON, "json", false, "Output as JSON")

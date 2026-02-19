@@ -619,7 +619,13 @@ func (r *Router) sendToSingle(msg *Message) error {
 	// Notify recipient if they have an active session (best-effort notification)
 	// Skip notification for self-mail (handoffs to future-self don't need present-self notified)
 	if !isSelfMail(msg.From, msg.To) {
-		_ = r.notifyRecipient(msg)
+		if msg.Delivery == DeliveryInterrupt {
+			// Interrupt delivery: inject full message content into the session
+			// so the worker sees it immediately without needing to check mail.
+			_ = r.interruptRecipient(msg)
+		} else {
+			_ = r.notifyRecipient(msg)
+		}
 	}
 
 	return nil
@@ -979,6 +985,43 @@ func (r *Router) notifyRecipient(msg *Message) error {
 	// Send notification to the agent's conversation history
 	notification := fmt.Sprintf("📬 You have new mail from %s. Subject: %s. Run 'gt mail inbox' to read.", msg.From, msg.Subject)
 	return r.tmux.NudgeSession(sessionID, notification)
+}
+
+// interruptRecipient injects the full message content into a recipient's tmux session.
+// Unlike notifyRecipient (which just says "you have mail"), this delivers the complete
+// message as a prompt so the worker can act on it immediately.
+// Used for DeliveryInterrupt messages (urgent, lifecycle events, lead directives).
+func (r *Router) interruptRecipient(msg *Message) error {
+	sessionID := addressToSessionID(msg.To)
+	if sessionID == "" {
+		return nil // Unable to determine session ID
+	}
+
+	// Check if session exists
+	hasSession, err := r.tmux.HasSession(sessionID)
+	if err != nil || !hasSession {
+		return nil // No active session, skip - message is in mailbox for hook-based pickup
+	}
+
+	// Build a prompt that includes the full message content
+	var parts []string
+	parts = append(parts, fmt.Sprintf("[LEAD MESSAGE from %s]", msg.From))
+	parts = append(parts, fmt.Sprintf("Subject: %s", msg.Subject))
+	if msg.Priority == PriorityUrgent {
+		parts = append(parts, "Priority: URGENT")
+	} else if msg.Priority == PriorityHigh {
+		parts = append(parts, "Priority: HIGH")
+	}
+	if msg.Body != "" {
+		parts = append(parts, "")
+		parts = append(parts, msg.Body)
+	}
+	parts = append(parts, "")
+	parts = append(parts, fmt.Sprintf("(Message ID: %s - run 'gt mail mark-read %s' when addressed)", msg.ID, msg.ID))
+
+	prompt := strings.Join(parts, "\n")
+
+	return r.tmux.NudgeSession(sessionID, prompt)
 }
 
 // addressToSessionID converts a mail address to a tmux session ID.

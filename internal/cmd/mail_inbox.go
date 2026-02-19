@@ -56,6 +56,9 @@ func runMailInbox(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("listing messages: %w", err)
 	}
 
+	// Apply --from filter if specified
+	messages = filterMessagesByFrom(messages, mailInboxFrom)
+
 	// JSON output
 	if mailInboxJSON {
 		enc := json.NewEncoder(os.Stdout)
@@ -64,9 +67,14 @@ func runMailInbox(cmd *cobra.Command, args []string) error {
 	}
 
 	// Human-readable output
-	total, unread, _ := mailbox.Count()
-	fmt.Printf("%s Inbox: %s (%d messages, %d unread)\n\n",
-		style.Bold.Render("📬"), address, total, unread)
+	if mailInboxFrom != "" {
+		fmt.Printf("%s Inbox: %s (filtered: from %s, %d messages)\n\n",
+			style.Bold.Render("📬"), address, mailInboxFrom, len(messages))
+	} else {
+		total, unread, _ := mailbox.Count()
+		fmt.Printf("%s Inbox: %s (%d messages, %d unread)\n\n",
+			style.Bold.Render("📬"), address, total, unread)
+	}
 
 	if len(messages) == 0 {
 		fmt.Printf("  %s\n", style.Dim.Render("(no messages)"))
